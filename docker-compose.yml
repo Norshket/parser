@@ -1,0 +1,43 @@
+services:
+  db:
+    build:
+      context: .
+      dockerfile: ./docker/db/Dockerfile
+    container_name: parser_postgres
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB:-appdb}
+    volumes:
+      - ./postgres-data:/data/postgres
+    ports:
+      - "5432:5432"
+    networks:
+      - app-network
+
+  migrate:
+    image: kukymbr/goose-docker:3.27.2
+    volumes:
+      - ./go/migrations:/migrations
+    environment:
+      GOOSE_DRIVER: "postgres"
+      GOOSE_DBSTRING: ${DSN}
+    depends_on:
+     - db
+    restart: on-failure
+    networks:
+      - app-network
+
+networks:
+    app-network:
+      driver: bridge
+
+
+  
+  # app:
+  #   build:
+  #     context: .
+  #     dockerfile: ./docker/go/Dockerfile
+  #   container_name: app
+  #   ports:
+  #     - "8081:8080"
