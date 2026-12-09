@@ -23,7 +23,8 @@ func NewProductRepository(deps ProductRepositoryDeps) *ProductRepository {
 func (r *ProductRepository) List() ([]Product, error) {
 
 	var products = make([]Product, 0)
-	result := r.DB.Find(&products)
+	result := r.DB.
+		Find(&products)
 
 	if result.Error != nil {
 		return nil, result.Error
@@ -37,7 +38,6 @@ func (r *ProductRepository) GetNotTranslatedRecords() ([]Product, error) {
 	var products = []Product{}
 	result := r.DB.
 		Where("is_translated = false").
-		//Where("id=18").
 		Find(&products)
 
 	if result.Error != nil {

@@ -1,4 +1,4 @@
-package catalogPage
+package catalog_page
 
 import "gorm.io/gorm"
 

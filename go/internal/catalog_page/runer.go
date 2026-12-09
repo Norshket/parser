@@ -1,4 +1,4 @@
-package catalogPage
+package catalog_page
 
 import (
 	"fmt"

@@ -63,8 +63,12 @@ func main() {
 		ProductImageRepository:      productImageRepository,
 	})
 
-	err := creator.CreateDescriptionFile()
+	//err := creator.CreateDescriptionFile()
+	//if err != nil {
+	//	panic(err)
+	//}
 
+	err := creator.CreateImage()
 	if err != nil {
 		panic(err)
 	}

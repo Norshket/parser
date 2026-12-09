@@ -1,4 +1,4 @@
-package catalogPage
+package catalog_page
 
 import "parser/pkg/db"
 
@@ -28,7 +28,7 @@ func (r *CatalogPageRepository) Create(catalogPage *CatalogPage) (*CatalogPage, 
 
 func (r *CatalogPageRepository) List() ([]CatalogPage, error) {
 
-	var pages = []CatalogPage{}
+	var pages []CatalogPage
 	result := r.DB.Find(&pages)
 
 	if result.Error != nil {
