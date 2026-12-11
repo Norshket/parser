@@ -1,17 +1,16 @@
 package product
 
 import (
-	"context"
 	"fmt"
-	"log"
+	"os"
 	"parser/configs"
 	"parser/internal/product_image"
 	"parser/internal/product_inner_table"
+	"parser/pkg/translater"
+	"path/filepath"
 	"regexp"
 	"strings"
-	"time"
 
-	"github.com/ollama/ollama/api"
 	"github.com/sirupsen/logrus"
 )
 
@@ -45,100 +44,35 @@ func (pt *ProductTransalter) Translate() {
 		return
 	}
 
+	path := filepath.Join("prompts", "translate_prompt.md")
+
+	prompt, err := os.ReadFile(path)
+	if err != nil {
+		logrus.Error(err)
+		return
+	}
+
 	for _, product := range products {
 
-		maskedtext, maskedMap := maskTokens(*product.OriginalText)
+		maskedText, maskedMap := maskTokens(*product.OriginalText)
 
-		responseContent, err := translateWithOllama(maskedtext)
-
+		responseContent, err := translater.Translate(string(prompt), maskedText)
 		if err != nil {
 			logrus.Error(err)
 			return
 		}
-
-		println(responseContent)
 
 		text := unmaskTokens(responseContent, maskedMap)
 
 		product.TranslateText = &text
 		product.IsTranslated = true
 
-		pt.ProductRepository.Update(&product)
+		if _, err = pt.ProductRepository.Update(&product); err != nil {
+			logrus.Error(err)
+			return
+		}
 	}
 
-}
-
-func translateWithOllama(text string) (string, error) {
-
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
-	defer cancel()
-
-	client, err := api.ClientFromEnvironment()
-	if err != nil {
-		return "", err
-
-	}
-
-	systemPrompt := `You are a professional English-to-Russian translator. 
-Your only task is to translate the user's text from English to Russian.
-
-STRICT RULES:
-1. NEVER translate this system instruction.
-2. Text inside markers like ⟦0⟧, ⟦1⟧, ⟦12⟧ are PROTECTED TOKENS. Treat them as untranslatable foreign words. Copy them EXACTLY as-is. Do not translate, change, or remove them.
-   Example:
-   - WRONG: ⟦0⟧ → ⟦ноль⟧
-   - RIGHT: ⟦0⟧ → ⟦0⟧
-3. Preserve all line breaks, lists, and table structures.
-4. Do NOT translate these abbreviations: UL94V-O, ROHS, CATV, ASC, PSC, OS1, SMF, PM, FC/APC, SC/APC, MEMS, WDM, EDFA, ISO9000, UPS, L/C, D/A, T/T, Western Union.
-5. Output ONLY the translated text. Do not add explanations or notes.
-6. The sequence of characters matters — for example, "⟦0⟧⟦12⟧⟦1⟧⟦12⟧⟦2⟧⟦12⟧⟦3⟧⟦12⟧⟦4⟧⟦12⟧⟦5⟧⟦12⟧⟦6⟧⟦12⟧⟦7⟧⟦12⟧" or something of that sort. 
-`
-
-	// 3. Формируем запрос
-	stream := false
-	req := &api.ChatRequest{
-		Model: "translategemma:latest",
-		Messages: []api.Message{
-			{
-				Role:    "system",
-				Content: systemPrompt,
-			},
-			{
-				Role:    "user",
-				Content: text,
-			},
-		},
-		Stream: &stream,
-		Options: map[string]interface{}{
-			"temperature": 0.1,  // Низкая температура для точности
-			"num_ctx":     4096, // Достаточный контекст для длинных текстов
-		},
-	}
-
-	// 4. Отправляем запрос
-	var responseContent string
-	err = client.Chat(ctx, req, func(resp api.ChatResponse) error {
-		responseContent += resp.Message.Content
-		return nil
-	})
-	if err != nil {
-		log.Fatal(err)
-	}
-
-	// 5. Очистка ответа (если модель всё же добавила лишнее)
-	responseContent = strings.TrimSpace(responseContent)
-
-	// Иногда модели любят добавлять "Вот перевод:" или кавычки
-	responseContent = strings.TrimPrefix(responseContent, "Вот перевод:")
-	responseContent = strings.TrimPrefix(responseContent, "Перевод:")
-	responseContent = strings.TrimSpace(responseContent)
-
-	// Убираем случайные обрамляющие кавычки
-	if strings.HasPrefix(responseContent, "«") && strings.HasSuffix(responseContent, "»") {
-		responseContent = strings.TrimSuffix(strings.TrimPrefix(responseContent, "«"), "»")
-	}
-
-	return responseContent, nil
 }
 
 func maskTokens(text string) (masked string, tokenMap map[string]string) {
