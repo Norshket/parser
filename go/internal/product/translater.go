@@ -6,10 +6,11 @@ import (
 	"parser/configs"
 	"parser/internal/product_image"
 	"parser/internal/product_inner_table"
-	"parser/pkg/translater"
+	"parser/pkg/ollama_client"
 	"path/filepath"
 	"regexp"
 	"strings"
+	"time"
 
 	"github.com/sirupsen/logrus"
 )
@@ -45,21 +46,20 @@ func (pt *ProductTransalter) Translate() {
 	}
 
 	path := filepath.Join("prompts", "translate_prompt.md")
-
 	prompt, err := os.ReadFile(path)
 	if err != nil {
 		logrus.Error(err)
 		return
 	}
 
+	translate := ollama_client.NewOllamaClient(ollama_client.OllamaClientDeps{Model: "translategemma:latest", Timeout: 10 * time.Second})
+
 	for _, product := range products {
 
 		maskedText, maskedMap := maskTokens(*product.OriginalText)
-
-		responseContent, err := translater.Translate(string(prompt), maskedText)
+		responseContent, err := translate.Translate(string(prompt), maskedText)
 		if err != nil {
 			logrus.Error(err)
-			return
 		}
 
 		text := unmaskTokens(responseContent, maskedMap)
@@ -69,7 +69,6 @@ func (pt *ProductTransalter) Translate() {
 
 		if _, err = pt.ProductRepository.Update(&product); err != nil {
 			logrus.Error(err)
-			return
 		}
 	}
 

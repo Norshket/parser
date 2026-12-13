@@ -2,20 +2,15 @@ package creator_file
 
 import (
 	"context"
-	"errors"
 	"fmt"
-	"io"
-	"log"
-	"net/http"
-	"os"
 	"parser/internal/product"
 	"parser/internal/product_image"
 	"parser/internal/product_inner_table"
-	"parser/pkg/formater"
-	"path"
+	"parser/pkg/dir_worker"
+	"parser/pkg/file_worker"
+	"parser/pkg/ollama_client"
 	"path/filepath"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/sirupsen/logrus"
@@ -43,12 +38,10 @@ func NewCreator(deps CreatorDeps) *Creator {
 }
 
 func (creator *Creator) CreateDescriptionFile() error {
-
-	path := filepath.Join("prompts", "format_prompt.md")
-
-	prompt, err := os.ReadFile(path)
+	prompt, err := getDescPrompt()
 	if err != nil {
-		log.Fatalf("Ошибка при чтении файла: %v", err)
+		logrus.Error("Ошибка при чтении файла:", err)
+		return err
 	}
 
 	products, err := creator.ProductRepository.List()
@@ -57,176 +50,92 @@ func (creator *Creator) CreateDescriptionFile() error {
 		return err
 	}
 
+	formater := ollama_client.NewOllamaClient(ollama_client.OllamaClientDeps{Model: "qwen2.5:7b", Timeout: 10 * time.Second})
+
 	for _, product := range products {
-		dirName, err := creator.createDirectory(strconv.Itoa(int(product.ID)))
+		dirPath := filepath.Join("product_carts", strconv.Itoa(int(product.ID)))
+		err := creteDescription(formater, product, dirPath, prompt)
 		if err != nil {
 			logrus.Error(err)
-			return err
+			continue
 		}
-
-		path := filepath.Join(dirName, "desc.txt")
-		file, err := os.Create(path)
-		if err != nil {
-			logrus.Error(err)
-			return err
-		}
-
-		formatedText, err := formater.Format(string(prompt), *product.TranslateText)
-
-		if err != nil {
-			logrus.Error(err)
-			return err
-		}
-		_, err = file.Write([]byte(formatedText))
-
-		if err != nil {
-			return err
-		}
-
 		fmt.Println("Done.", product.ID)
-
-		creator.formatText(*product.TranslateText)
-
-		err = file.Close()
-		if err != nil {
-			return err
-		}
 	}
 
 	return nil
 }
 
-func (creator *Creator) CreateTable(name string) string {
-	path := "asd"
-	return path
+func (creator *Creator) CreateTables() error {
+	productTables, err := creator.ProductInnerTableRepository.List()
+	if err != nil {
+		logrus.Error(err)
+		return err
+	}
+
+	for _, table := range productTables {
+		dirPath := filepath.Join("product_carts", strconv.Itoa(int(table.ProductId)))
+		dirName, err := dir_worker.Make(dirPath)
+		if err != nil {
+			return err
+		}
+		CreateTable(dirName, table)
+	}
+	return nil
+}
+
+func (creator *Creator) CreateLinks() error {
+	products, err := creator.ProductRepository.List()
+	if err != nil {
+		logrus.Error(err)
+		return err
+	}
+
+	for _, product := range products {
+		dirPath := filepath.Join("product_carts", strconv.Itoa(int(product.ID)))
+		dirName, err := dir_worker.Make(dirPath)
+		if err != nil {
+			return err
+		}
+
+		htmlContent := fmt.Sprintf(`<!DOCTYPE html>
+<html>
+<head>
+	<meta charset="utf-8">
+	<meta http-equiv="refresh" content="0; url=%s">
+	<title>Redirecting...</title>
+</head>
+<body>
+	<p>Если вы не перенаправлены автоматически, <a href="%s">нажмите здесь</a>.</p>
+</body>
+</html>`, product.Url, product.Url)
+
+		fileName := filepath.Join(dirName, "product_link.html")
+		err = file_worker.CreateTextFile(fileName, []byte(htmlContent))
+		if err != nil {
+			logrus.Error("Ошибка создания файла:", err.Error())
+		}
+		fmt.Println("Файл redirect.html создан. Откройте его в браузере.")
+	}
+	return nil
 }
 
 func (creator *Creator) CreateImage() error {
 	productImages, err := creator.ProductImageRepository.List()
 	if err != nil {
 		logrus.Error(err)
-		//return err
+		return err
 	}
 
-	client := &http.Client{
-		Timeout: 120 * time.Second, // было 30
-		Transport: &http.Transport{
-			MaxIdleConns:        100,
-			MaxIdleConnsPerHost: 10,
-			IdleConnTimeout:     90 * time.Second,
-		},
-	}
-
-	err = creator.downloadAll(context.Background(), client, productImages)
-
-	if err != nil {
-		logrus.Error(err)
-		//return err
-	}
-
-	return nil
-}
-
-func (creator *Creator) downloadAll(ctx context.Context, client *http.Client, productImages []product_image.ProductImage) error {
-	g, ctx := errgroup.WithContext(ctx)
-	g.SetLimit(8) // не больше 8 одновременных загрузок
+	g, ctx := errgroup.WithContext(context.Background())
+	g.SetLimit(8)
 
 	for _, img := range productImages {
 		g.Go(func() error {
-			if err := creator.downloadOne(ctx, client, img); err != nil {
+			if err := downloadImage(ctx, img); err != nil {
 				logrus.Error(err.Error())
-				//return err
 			}
 			return nil
 		})
 	}
 	return g.Wait()
-}
-
-func (creator *Creator) downloadOne(ctx context.Context, client *http.Client, productImage product_image.ProductImage) error {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, productImage.Url, nil)
-	if err != nil {
-		return err
-	}
-	req.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36")
-	req.Header.Set("Accept", "image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8")
-	req.Header.Set("Accept-Language", "en-US,en;q=0.9")
-	req.Header.Set("Accept-Encoding", "gzip, deflate, br")
-	req.Header.Set("Connection", "keep-alive")
-
-	resp, err := client.Do(req)
-	if err != nil {
-		return fmt.Errorf("request %s: %w", productImage.Url, err)
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("bad status %d for %s", resp.StatusCode, productImage.Url)
-	}
-
-	ext := strings.TrimPrefix(path.Ext(productImage.Url), ".")
-	imageDir := "prev"
-	if productImage.ImageType == 2 {
-		imageDir = "desc"
-	}
-
-	dirName, err := creator.createDirectory(
-		filepath.Join(strconv.Itoa(int(productImage.ProductId)), imageDir),
-	)
-	if err != nil {
-		return fmt.Errorf("create dir: %w", err)
-	}
-
-	outPath := filepath.Join(dirName, strconv.Itoa(int(productImage.ID))+"."+ext)
-	out, err := os.Create(outPath)
-	if err != nil {
-		return fmt.Errorf("create file %s: %w", outPath, err)
-	}
-	defer out.Close()
-
-	if _, err := io.Copy(out, resp.Body); err != nil {
-		return fmt.Errorf("copy %s: %w", outPath, err)
-	}
-
-	println(productImage.ID, productImage.Url)
-	return nil
-}
-
-func (creator *Creator) formatText(text string) string {
-
-	//qwen2.5:7b
-
-	return ""
-}
-
-func (creator *Creator) createDirectory(name string) (string, error) {
-
-	path := filepath.Join("product_carts", name)
-
-	exist, err := dirExists(path)
-	if err != nil {
-		return "", err
-	}
-	if exist {
-		return path, nil
-	}
-
-	err = os.Mkdir(path, 0755)
-	if err != nil {
-		return "", err
-	}
-
-	return path, nil
-}
-
-func dirExists(path string) (bool, error) {
-	info, err := os.Stat(path)
-
-	if err == nil {
-		return info.IsDir(), nil
-	}
-	if errors.Is(err, os.ErrNotExist) {
-		return false, nil
-	}
-	return false, err
 }

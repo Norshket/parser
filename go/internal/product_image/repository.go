@@ -23,6 +23,7 @@ func NewProductImageRepository(deps ProductImageRepositoryDeps) *ProductImageRep
 func (r *ProductImageRepository) List() ([]ProductImage, error) {
 	var products = make([]ProductImage, 0)
 	result := r.DB.
+		Where("url = ?", "https://www.yogelfiber.com/photo/yogelfiber/editor/20200915170320_43975.png").
 		Find(&products)
 
 	if result.Error != nil {

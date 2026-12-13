@@ -30,18 +30,17 @@ func (r *ProductInnerTableRepository) Create(productInnerTable *ProductInnerTabl
 	return productInnerTable, nil
 }
 
-func (r *ProductInnerTableRepository) GetNotTranslatedRecords() ([]ProductInnerTable, error) {
+func (r *ProductInnerTableRepository) List() ([]ProductInnerTable, error) {
 
-	var products []ProductInnerTable
+	var productTables []ProductInnerTable
 	result := r.DB.
-		Where("is_translated = false").
-		Find(&products)
+		Find(&productTables)
 
 	if result.Error != nil {
 		return nil, result.Error
 	}
 
-	return products, nil
+	return productTables, nil
 }
 
 func (r *ProductInnerTableRepository) Update(productTable *ProductInnerTable) (*ProductInnerTable, error) {
