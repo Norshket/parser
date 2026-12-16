@@ -25,14 +25,12 @@ func NewOllamaClient(deps OllamaClientDeps) *OllamaClient {
 }
 
 func (llm *OllamaClient) Format(prompt, text string) (string, error) {
-
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 	defer cancel()
 
 	client, err := api.ClientFromEnvironment()
 	if err != nil {
 		return "", err
-
 	}
 
 	var response string
@@ -46,14 +44,12 @@ func (llm *OllamaClient) Format(prompt, text string) (string, error) {
 }
 
 func (llm *OllamaClient) Translate(prompt, text string) (string, error) {
-
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 	defer cancel()
 
 	client, err := api.ClientFromEnvironment()
 	if err != nil {
 		return "", err
-
 	}
 
 	var response string

@@ -6,7 +6,6 @@ import (
 )
 
 func Make(dirPath string) (string, error) {
-
 	exist, err := DirExists(dirPath)
 	if err != nil {
 		return "", err
@@ -15,7 +14,7 @@ func Make(dirPath string) (string, error) {
 		return dirPath, nil
 	}
 
-	err = os.Mkdir(dirPath, 0755)
+	err = os.Mkdir(dirPath, 0o755)
 	if err != nil {
 		return "", err
 	}

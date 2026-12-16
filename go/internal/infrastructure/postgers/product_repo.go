@@ -2,11 +2,12 @@ package postgers
 
 import (
 	"errors"
-	"parser/internal/domain"
-	"parser/pkg/db"
 
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
+
+	"parser/internal/domain"
+	"parser/pkg/db"
 )
 
 type ProductRepositoryDeps struct {
@@ -24,8 +25,7 @@ func NewProductRepository(deps ProductRepositoryDeps) *ProductRepository {
 }
 
 func (r *ProductRepository) List() ([]domain.Product, error) {
-
-	var products = make([]domain.Product, 0)
+	products := make([]domain.Product, 0)
 	result := r.DB.
 		Find(&products)
 
@@ -37,10 +37,9 @@ func (r *ProductRepository) List() ([]domain.Product, error) {
 }
 
 func (r *ProductRepository) GetNotTranslatedRecords() ([]domain.Product, error) {
-
 	var products []domain.Product
 	result := r.DB.
-		Where("is_translated = false").
+		Where("is_translated = false AND original_text is not null").
 		Find(&products)
 
 	if result.Error != nil {
@@ -79,7 +78,6 @@ func (r *ProductRepository) FindOrCreateByURL(product *domain.Product) (*domain.
 		result = *product
 		return nil
 	})
-
 	if err != nil {
 		return nil, err
 	}

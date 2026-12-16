@@ -4,10 +4,6 @@ import (
 	"context"
 	"fmt"
 	"net/http"
-	"parser/internal/domain"
-	"parser/internal/infrastructure/postgers"
-	"parser/pkg/dir_worker"
-	"parser/pkg/file_worker"
 	"path"
 	"path/filepath"
 	"strconv"
@@ -15,6 +11,11 @@ import (
 	"time"
 
 	"golang.org/x/sync/errgroup"
+
+	"parser/internal/domain"
+	"parser/internal/infrastructure/postgers"
+	"parser/pkg/dir_worker"
+	"parser/pkg/file_worker"
 )
 
 type ImageSaverDeps struct {
@@ -52,7 +53,6 @@ func (s *ImageSaver) CreateImages() error {
 }
 
 func downloadImage(ctx context.Context, productImage domain.ProductImage) error {
-
 	client := getClient()
 
 	req, err := makeRequest(ctx, productImage.Url)
@@ -78,7 +78,6 @@ func downloadImage(ctx context.Context, productImage domain.ProductImage) error 
 	dirPath := filepath.Join("product_carts", strconv.Itoa(int(productImage.ProductId)), imageDir)
 
 	dirName, err := dir_worker.Make(dirPath)
-
 	if err != nil {
 		return fmt.Errorf("create dir: %w", err)
 	}
@@ -109,7 +108,6 @@ func getFilePath(productImage domain.ProductImage, dirName string) string {
 }
 
 func makeRequest(ctx context.Context, url string) (*http.Request, error) {
-
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return nil, err

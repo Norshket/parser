@@ -3,15 +3,16 @@ package table_builder
 import (
 	"errors"
 	"fmt"
-	"parser/internal/domain"
-	"parser/internal/infrastructure/postgers"
-	"parser/pkg/dir_worker"
 	"path/filepath"
 	"strconv"
 	"strings"
 
 	"github.com/PuerkitoBio/goquery"
 	"github.com/xuri/excelize/v2"
+
+	"parser/internal/domain"
+	"parser/internal/infrastructure/postgers"
+	"parser/pkg/dir_worker"
 )
 
 type TableBuilderDeps struct {

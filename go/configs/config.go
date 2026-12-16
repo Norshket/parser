@@ -17,7 +17,6 @@ type DBConfig struct {
 }
 
 func NewConfig() *Config {
-
 	if err := godotenv.Load(); err != nil {
 		log.Println("Erroro loading .env, using default config")
 	}

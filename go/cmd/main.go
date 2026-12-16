@@ -1,6 +1,10 @@
 package main
 
 import (
+	"time"
+
+	"github.com/sirupsen/logrus"
+
 	"parser/configs"
 	"parser/internal/infrastructure/ollama"
 	"parser/internal/infrastructure/postgers"
@@ -10,9 +14,6 @@ import (
 	"parser/internal/usecase/table_builder"
 	"parser/internal/usecase/translator"
 	"parser/pkg/db"
-	"time"
-
-	"github.com/sirupsen/logrus"
 )
 
 func main() {
@@ -32,6 +33,7 @@ func main() {
 
 	if err := productParser.Parse(); err != nil {
 		logrus.Errorf("Ошибка парсинга %+v", err)
+		return
 	}
 
 	translateLlmClient := ollama.NewOllamaClient(ollama.OllamaClientDeps{Model: "translategemma:latest", Timeout: 10 * time.Second})
@@ -43,6 +45,7 @@ func main() {
 
 	if err := productTranslator.Translate(); err != nil {
 		logrus.Errorf("Ошибка перевода : %+v", err)
+		return
 	}
 
 	formatLlmClient := ollama.NewOllamaClient(ollama.OllamaClientDeps{Model: "qwen2.5:7b", Timeout: 10 * time.Second})
@@ -52,9 +55,11 @@ func main() {
 	})
 	if err := fileCreator.CreateDescription(); err != nil {
 		logrus.Errorf("Ошибка создания файла : %+v", err)
+		return
 	}
 	if err := fileCreator.CreateReference(); err != nil {
 		logrus.Errorf("Ошибка создания ссылки : %+v", err)
+		return
 	}
 
 	imageSaver := image_saver.NewImageSaver(image_saver.ImageSaverDeps{
@@ -69,6 +74,6 @@ func main() {
 	})
 	if err := tableBuilder.Build(); err != nil {
 		logrus.Errorf("Ошибка создания ссылки : %+v", err)
+		return
 	}
-
 }

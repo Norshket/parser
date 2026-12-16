@@ -1,10 +1,10 @@
 package postgers
 
 import (
+	"gorm.io/gorm/clause"
+
 	"parser/internal/domain"
 	"parser/pkg/db"
-
-	"gorm.io/gorm/clause"
 )
 
 type ProductImageRepositoryDeps struct {
@@ -22,7 +22,7 @@ func NewProductImageRepository(deps ProductImageRepositoryDeps) *ProductImageRep
 }
 
 func (r *ProductImageRepository) List() ([]domain.ProductImage, error) {
-	var products = make([]domain.ProductImage, 0)
+	products := make([]domain.ProductImage, 0)
 	result := r.DB.
 		Find(&products)
 

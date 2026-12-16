@@ -3,9 +3,6 @@ package parser
 import (
 	"errors"
 	"fmt"
-	"parser/configs"
-	"parser/internal/domain"
-	"parser/internal/infrastructure/postgers"
 	"regexp"
 	"strconv"
 	"strings"
@@ -13,6 +10,10 @@ import (
 	"github.com/PuerkitoBio/goquery"
 	"github.com/gocolly/colly/v2"
 	"github.com/sirupsen/logrus"
+
+	"parser/configs"
+	"parser/internal/domain"
+	"parser/internal/infrastructure/postgers"
 )
 
 type ParserDeps struct {
@@ -39,12 +40,10 @@ func NewParser(deps ParserDeps) *Parser {
 }
 
 func (p *Parser) Parse() error {
-	//создание пустых товаров
 	if err := p.parseEmptyProduct(); err != nil {
 		return err
 	}
 
-	//Парсинг детальной информации о товарах
 	if err := p.detailParser(); err != nil {
 		return err
 	}
@@ -53,7 +52,6 @@ func (p *Parser) Parse() error {
 }
 
 func (p *Parser) parseEmptyProduct() error {
-
 	c := colly.NewCollector(
 		colly.URLFilters(regexp.MustCompile(`^https://www\.yogelfiber\.com/products(-p\d+)?\.html$`)),
 	)
@@ -86,7 +84,13 @@ func (p *Parser) parseEmptyProduct() error {
 				arrSlice = append(arrSlice, fmt.Errorf("некорректная ссылка товара: %s", href))
 				return
 			}
-			err := c.Visit(e.Request.AbsoluteURL(href))
+
+			url := e.Request.AbsoluteURL(href)
+			if ok, _ := c.HasVisited(url); ok {
+				return
+			}
+
+			err := c.Visit(url)
 			if err != nil {
 				arrSlice = append(arrSlice, err)
 				return
@@ -115,7 +119,6 @@ func getSelectors() []string {
 }
 
 func (p *Parser) detailParser() error {
-
 	products, err := p.ProductRepository.List()
 	if err != nil {
 		return err
@@ -131,7 +134,6 @@ func (p *Parser) detailParser() error {
 		var text string
 		c.OnHTML("body", func(e *colly.HTMLElement) {
 			e.DOM.Find(strings.Join(getSelectors(), ", ")).Each(func(i int, s *goquery.Selection) {
-
 				if !s.Is("table") && s.Closest("table").Length() > 0 {
 					return
 				}
@@ -142,7 +144,6 @@ func (p *Parser) detailParser() error {
 					imageTitle := "image_" + strconv.Itoa(imageCount)
 					if err := p.createProductImage(s, "href", imageTitle, product.ID, domain.PreviewImageType); err != nil {
 						arrSlice = append(arrSlice, fmt.Errorf("product %d (%s): %w", product.ID, product.Url, err))
-
 					}
 
 				case s.Is(".desc img"):
@@ -227,7 +228,6 @@ func (p *Parser) UpdateProductDesc(s *goquery.Selection) string {
 	}
 
 	return text
-
 }
 
 func (p *Parser) CreateProductTable(s *goquery.Selection, title string, productId uint, tableType domain.TableType) error {
@@ -243,11 +243,9 @@ func (p *Parser) CreateProductTable(s *goquery.Selection, title string, productI
 		return err
 	}
 	return nil
-
 }
 
-func (p *Parser) createProductImage(s *goquery.Selection, atr string, title string, productId uint, imageType domain.ImageType) error {
-
+func (p *Parser) createProductImage(s *goquery.Selection, atr, title string, productId uint, imageType domain.ImageType) error {
 	url, ok := s.Attr(atr)
 	if !ok {
 		return fmt.Errorf("image url not found: attribute %q", atr)

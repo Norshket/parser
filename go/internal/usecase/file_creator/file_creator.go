@@ -4,13 +4,14 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
+	"strconv"
+
 	"parser/internal/domain"
 	"parser/internal/infrastructure/ollama"
 	"parser/internal/infrastructure/postgers"
 	"parser/pkg/dir_worker"
 	"parser/pkg/file_worker"
-	"path/filepath"
-	"strconv"
 )
 
 type FileCreatorDeps struct {
@@ -65,7 +66,7 @@ func (c *FileCreator) getDescPrompt() (string, error) {
 	return string(prompt), err
 }
 
-func (c *FileCreator) creteDescription(product domain.Product, dirPath string, prompt string) error {
+func (c *FileCreator) creteDescription(product domain.Product, dirPath, prompt string) error {
 	dirName, err := dir_worker.Make(dirPath)
 	if err != nil {
 		return err

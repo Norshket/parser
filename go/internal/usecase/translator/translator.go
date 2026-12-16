@@ -4,11 +4,12 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"parser/internal/infrastructure/ollama"
-	"parser/internal/infrastructure/postgers"
 	"path/filepath"
 	"regexp"
 	"strings"
+
+	"parser/internal/infrastructure/ollama"
+	"parser/internal/infrastructure/postgers"
 )
 
 type TranslatorDeps struct {
@@ -29,7 +30,6 @@ func NewTranslator(deps TranslatorDeps) *Translator {
 }
 
 func (t *Translator) Translate() error {
-
 	products, err := t.ProductRepository.GetNotTranslatedRecords()
 	if err != nil {
 		return err
@@ -100,7 +100,6 @@ func maskTokens(text string) (masked string, tokenMap map[string]string) {
 }
 
 func unmaskTokens(masked string, tokenMap map[string]string) string {
-
 	result := masked
 	for mask, original := range tokenMap {
 		result = strings.ReplaceAll(result, mask, original)

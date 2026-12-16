@@ -1,10 +1,10 @@
 package postgers
 
 import (
+	"gorm.io/gorm/clause"
+
 	"parser/internal/domain"
 	"parser/pkg/db"
-
-	"gorm.io/gorm/clause"
 )
 
 type ProductInnerTableRepositoryDeps struct {
@@ -32,7 +32,6 @@ func (r *ProductInnerTableRepository) Create(productInnerTable *domain.ProductTa
 }
 
 func (r *ProductInnerTableRepository) List() ([]domain.ProductTable, error) {
-
 	var productTables []domain.ProductTable
 	result := r.DB.
 		Find(&productTables)
