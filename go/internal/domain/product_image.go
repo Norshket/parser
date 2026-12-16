@@ -1,4 +1,4 @@
-package product_image
+package domain
 
 import "gorm.io/gorm"
 
@@ -7,10 +7,17 @@ type ProductImage struct {
 	Title     string
 	Url       string
 	ProductId uint
-	ImageType int
+	ImageType ImageType
 }
 
-func NewProductImage(title, url string, productId uint, imageType int) *ProductImage {
+type ImageType int
+
+const (
+	PreviewImageType ImageType = iota
+	DescriptionImageType
+)
+
+func NewProductImage(title, url string, productId uint, imageType ImageType) *ProductImage {
 	return &ProductImage{
 		Title:     title,
 		Url:       url,

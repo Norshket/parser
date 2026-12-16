@@ -1,65 +1,53 @@
-package product
+package translator
 
 import (
+	"errors"
 	"fmt"
 	"os"
-	"parser/configs"
-	"parser/internal/product_image"
-	"parser/internal/product_inner_table"
-	"parser/pkg/ollama_client"
+	"parser/internal/infrastructure/ollama"
+	"parser/internal/infrastructure/postgers"
 	"path/filepath"
 	"regexp"
 	"strings"
-	"time"
-
-	"github.com/sirupsen/logrus"
 )
 
-type ProductTransalterDeps struct {
-	ProductRepository        *ProductRepository
-	ProductInnerTableService *product_inner_table.ProductInnerTableService
-	ProductImageService      *product_image.ProductImageService
-	Config                   *configs.Config
+type TranslatorDeps struct {
+	ProductRepository *postgers.ProductRepository
+	LlmClient         *ollama.OllamaClient
 }
 
-type ProductTransalter struct {
-	ProductRepository        *ProductRepository
-	ProductInnerTableService *product_inner_table.ProductInnerTableService
-	ProductImageService      *product_image.ProductImageService
-	Config                   *configs.Config
+type Translator struct {
+	ProductRepository *postgers.ProductRepository
+	LlmClient         *ollama.OllamaClient
 }
 
-func NewProductTransalter(deps ProductTransalterDeps) *ProductTransalter {
-	return &ProductTransalter{
-		ProductRepository:        deps.ProductRepository,
-		ProductInnerTableService: deps.ProductInnerTableService,
-		ProductImageService:      deps.ProductImageService,
-		Config:                   deps.Config}
+func NewTranslator(deps TranslatorDeps) *Translator {
+	return &Translator{
+		ProductRepository: deps.ProductRepository,
+		LlmClient:         deps.LlmClient,
+	}
 }
 
-func (pt *ProductTransalter) Translate() {
+func (t *Translator) Translate() error {
 
-	products, err := pt.ProductRepository.GetNotTranslatedRecords()
+	products, err := t.ProductRepository.GetNotTranslatedRecords()
 	if err != nil {
-		logrus.Error(err)
-		return
+		return err
 	}
 
 	path := filepath.Join("prompts", "translate_prompt.md")
 	prompt, err := os.ReadFile(path)
 	if err != nil {
-		logrus.Error(err)
-		return
+		return err
 	}
 
-	translate := ollama_client.NewOllamaClient(ollama_client.OllamaClientDeps{Model: "translategemma:latest", Timeout: 10 * time.Second})
-
+	var arrSlice []error
 	for _, product := range products {
 
 		maskedText, maskedMap := maskTokens(*product.OriginalText)
-		responseContent, err := translate.Translate(string(prompt), maskedText)
+		responseContent, err := t.LlmClient.Translate(string(prompt), maskedText)
 		if err != nil {
-			logrus.Error(err)
+			arrSlice = append(arrSlice, fmt.Errorf("product %d (%s): %w", product.ID, product.Url, err))
 		}
 
 		text := unmaskTokens(responseContent, maskedMap)
@@ -67,11 +55,12 @@ func (pt *ProductTransalter) Translate() {
 		product.TranslateText = &text
 		product.IsTranslated = true
 
-		if _, err = pt.ProductRepository.Update(&product); err != nil {
-			logrus.Error(err)
+		if _, err = t.ProductRepository.Update(&product); err != nil {
+			arrSlice = append(arrSlice, fmt.Errorf("product %d (%s): %w", product.ID, product.Url, err))
 		}
 	}
 
+	return errors.Join(arrSlice...)
 }
 
 func maskTokens(text string) (masked string, tokenMap map[string]string) {

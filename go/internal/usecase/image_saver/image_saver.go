@@ -1,10 +1,11 @@
-package creator_file
+package image_saver
 
 import (
 	"context"
 	"fmt"
 	"net/http"
-	"parser/internal/product_image"
+	"parser/internal/domain"
+	"parser/internal/infrastructure/postgers"
 	"parser/pkg/dir_worker"
 	"parser/pkg/file_worker"
 	"path"
@@ -12,9 +13,45 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"golang.org/x/sync/errgroup"
 )
 
-func downloadImage(ctx context.Context, productImage product_image.ProductImage) error {
+type ImageSaverDeps struct {
+	ProductImageRepository *postgers.ProductImageRepository
+}
+
+type ImageSaver struct {
+	ProductImageRepository *postgers.ProductImageRepository
+}
+
+func NewImageSaver(deps ImageSaverDeps) *ImageSaver {
+	return &ImageSaver{
+		ProductImageRepository: deps.ProductImageRepository,
+	}
+}
+
+func (s *ImageSaver) CreateImages() error {
+	productImages, err := s.ProductImageRepository.List()
+	if err != nil {
+		return err
+	}
+
+	g, ctx := errgroup.WithContext(context.Background())
+	g.SetLimit(8)
+
+	for _, img := range productImages {
+		g.Go(func() error {
+			if err := downloadImage(ctx, img); err != nil {
+				return err
+			}
+			return nil
+		})
+	}
+	return g.Wait()
+}
+
+func downloadImage(ctx context.Context, productImage domain.ProductImage) error {
 
 	client := getClient()
 
@@ -34,7 +71,7 @@ func downloadImage(ctx context.Context, productImage product_image.ProductImage)
 	}
 
 	imageDir := "prev"
-	if productImage.ImageType == 2 {
+	if productImage.ImageType == domain.DescriptionImageType {
 		imageDir = "desc"
 	}
 
@@ -66,7 +103,7 @@ func getClient() *http.Client {
 	}
 }
 
-func getFilePath(productImage product_image.ProductImage, dirName string) string {
+func getFilePath(productImage domain.ProductImage, dirName string) string {
 	ext := strings.TrimPrefix(path.Ext(productImage.Url), ".")
 	return filepath.Join(dirName, strconv.Itoa(int(productImage.ID))+"."+ext)
 }

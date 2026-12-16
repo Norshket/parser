@@ -1,18 +1,57 @@
-package creator_file
+package table_builder
 
 import (
+	"errors"
 	"fmt"
-	"parser/internal/product_inner_table"
+	"parser/internal/domain"
+	"parser/internal/infrastructure/postgers"
+	"parser/pkg/dir_worker"
 	"path/filepath"
 	"strconv"
 	"strings"
 
 	"github.com/PuerkitoBio/goquery"
-	"github.com/sirupsen/logrus"
 	"github.com/xuri/excelize/v2"
 )
 
-func CreateTable(path string, table product_inner_table.ProductInnerTable) {
+type TableBuilderDeps struct {
+	ProductInnerTableRepository *postgers.ProductInnerTableRepository
+}
+
+type TableBuilder struct {
+	ProductInnerTableRepository *postgers.ProductInnerTableRepository
+}
+
+func NewTableBuilder(deps TableBuilderDeps) *TableBuilder {
+	return &TableBuilder{
+		ProductInnerTableRepository: deps.ProductInnerTableRepository,
+	}
+}
+
+func (b *TableBuilder) Build() error {
+	productTables, err := b.ProductInnerTableRepository.List()
+	if err != nil {
+		return err
+	}
+
+	var arrSlice []error
+
+	for _, table := range productTables {
+		dirPath := filepath.Join("product_carts", strconv.Itoa(int(table.ProductId)))
+		dirName, err := dir_worker.Make(dirPath)
+		if err != nil {
+			arrSlice = append(arrSlice, err)
+			continue
+		}
+		if err := b.buildTable(dirName, table); err != nil {
+			arrSlice = append(arrSlice, err)
+			continue
+		}
+	}
+	return errors.Join(arrSlice...)
+}
+
+func (b *TableBuilder) buildTable(path string, table domain.ProductTable) error {
 	doc, _ := goquery.NewDocumentFromReader(strings.NewReader(table.Value))
 
 	f := excelize.NewFile()
@@ -22,6 +61,7 @@ func CreateTable(path string, table product_inner_table.ProductInnerTable) {
 
 	rowIdx := 1
 
+	var arrSlice []error
 	doc.Find("table tr").Each(func(i int, s *goquery.Selection) {
 		colIdx := 1
 
@@ -47,13 +87,13 @@ func CreateTable(path string, table product_inner_table.ProductInnerTable) {
 
 			// Записываем текст в начальную ячейку
 			if err := f.SetCellValue(sheet, startCell, text); err != nil {
-				logrus.Error(err.Error())
+				arrSlice = append(arrSlice, err)
 			}
 
 			// Если есть объединение — сливаем ячейки
 			if colspan > 1 || rowspan > 1 {
 				if err := f.MergeCell(sheet, startCell, endCell); err != nil {
-					logrus.Error(err.Error())
+					arrSlice = append(arrSlice, err)
 				}
 			}
 
@@ -74,7 +114,9 @@ func CreateTable(path string, table product_inner_table.ProductInnerTable) {
 	filePath := filepath.Join(path, title+".xlsx")
 
 	if err := f.SaveAs(filePath); err != nil {
-		fmt.Println("Ошибка сохранения:", err)
+		return err
 	}
 	fmt.Println("Готово! Файл table.xlsx создан.")
+
+	return errors.Join(arrSlice...)
 }

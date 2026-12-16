@@ -1,4 +1,4 @@
-package ollama_client
+package ollama
 
 import (
 	"context"

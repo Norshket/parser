@@ -2,77 +2,73 @@ package main
 
 import (
 	"parser/configs"
-	"parser/internal/catalog_page"
-	"parser/internal/creator_file"
-	"parser/internal/product"
-	"parser/internal/product_image"
-	"parser/internal/product_inner_table"
+	"parser/internal/infrastructure/ollama"
+	"parser/internal/infrastructure/postgers"
+	"parser/internal/usecase/file_creator"
+	"parser/internal/usecase/image_saver"
+	"parser/internal/usecase/parser"
+	"parser/internal/usecase/table_builder"
+	"parser/internal/usecase/translator"
 	"parser/pkg/db"
+	"time"
+
+	"github.com/sirupsen/logrus"
 )
 
 func main() {
-
 	config := configs.NewConfig()
 	db := db.NewDB(*config)
 
-	//Repository
-	catalogPageRepository := catalog_page.NewCatalogPageRepository(catalog_page.CatalogPageRepositoryDeps{DB: db})
-	productRepository := product.NewProductRepository(product.ProductRepositoryDeps{DB: db})
-	productInnerTableRepository := product_inner_table.NewProductInnerTableRepository(product_inner_table.ProductInnerTableRepositoryDeps{DB: db})
-	productImageRepository := product_image.NewProductImageRepository(product_image.ProductImageRepositoryDeps{DB: db})
+	productRepository := postgers.NewProductRepository(postgers.ProductRepositoryDeps{DB: db})
+	productInnerTableRepository := postgers.NewProductInnerTableRepository(postgers.ProductInnerTableRepositoryDeps{DB: db})
+	productImageRepository := postgers.NewProductImageRepository(postgers.ProductImageRepositoryDeps{DB: db})
 
-	//Sevices
-	productInnerTableService := product_inner_table.NewProductInnerTableService(product_inner_table.ProductInnerTableServiceDeps{ProductInnerTableRepository: productInnerTableRepository})
-	productImageService := product_image.NewProductImageService(product_image.ProductImageServiceDeps{
-		ProductImageRepository: productImageRepository,
-		Config:                 config,
-	})
-
-	//Runers
-	catalogRuner := catalog_page.NewCatalogRuner(catalog_page.CatalogRunerDeps{
-		ProductRepository:     productRepository,
-		CatalogPageRepository: catalogPageRepository,
-		Config:                config,
-	})
-	productRuner := product.NewProductRuner(product.ProductRunerDeps{
-		ProductRepository:        productRepository,
-		ProductInnerTableService: productInnerTableService,
-		ProductImageService:      productImageService,
-		Config:                   config,
-	})
-
-	productTransalter := product.NewProductTransalter(product.ProductTransalterDeps{
-		ProductRepository:        productRepository,
-		ProductInnerTableService: productInnerTableService,
-		ProductImageService:      productImageService,
-		Config:                   config,
-	})
-
-	catalogRuner.RunPages()
-	catalogRuner.RunPage()
-	productRuner.Run()
-	productTransalter.Translate()
-
-	creator := creator_file.NewCreator(creator_file.CreatorDeps{
+	productParser := parser.NewParser(parser.ParserDeps{
 		ProductRepository:           productRepository,
 		ProductInnerTableRepository: productInnerTableRepository,
 		ProductImageRepository:      productImageRepository,
+		Config:                      config,
 	})
 
-	if err := creator.CreateDescriptionFile(); err != nil {
-		panic(err)
+	if err := productParser.Parse(); err != nil {
+		logrus.Errorf("Ошибка парсинга %+v", err)
 	}
 
-	if err := creator.CreateLinks(); err != nil {
-		panic(err)
+	translateLlmClient := ollama.NewOllamaClient(ollama.OllamaClientDeps{Model: "translategemma:latest", Timeout: 10 * time.Second})
+
+	productTranslator := translator.NewTranslator(translator.TranslatorDeps{
+		ProductRepository: productRepository,
+		LlmClient:         translateLlmClient,
+	})
+
+	if err := productTranslator.Translate(); err != nil {
+		logrus.Errorf("Ошибка перевода : %+v", err)
 	}
 
-	if err := creator.CreateImage(); err != nil {
-		panic(err)
+	formatLlmClient := ollama.NewOllamaClient(ollama.OllamaClientDeps{Model: "qwen2.5:7b", Timeout: 10 * time.Second})
+	fileCreator := file_creator.NewFileCreator(file_creator.FileCreatorDeps{
+		ProductRepository: productRepository,
+		LlmClient:         formatLlmClient,
+	})
+	if err := fileCreator.CreateDescription(); err != nil {
+		logrus.Errorf("Ошибка создания файла : %+v", err)
+	}
+	if err := fileCreator.CreateReference(); err != nil {
+		logrus.Errorf("Ошибка создания ссылки : %+v", err)
 	}
 
-	if err := creator.CreateTables(); err != nil {
-		panic(err)
+	imageSaver := image_saver.NewImageSaver(image_saver.ImageSaverDeps{
+		ProductImageRepository: productImageRepository,
+	})
+	if err := imageSaver.CreateImages(); err != nil {
+		logrus.Errorf("Ошибка создания ссылки : %+v", err)
+	}
+
+	tableBuilder := table_builder.NewTableBuilder(table_builder.TableBuilderDeps{
+		ProductInnerTableRepository: productInnerTableRepository,
+	})
+	if err := tableBuilder.Build(); err != nil {
+		logrus.Errorf("Ошибка создания ссылки : %+v", err)
 	}
 
 }

@@ -1,6 +1,7 @@
-package product_inner_table
+package postgers
 
 import (
+	"parser/internal/domain"
 	"parser/pkg/db"
 
 	"gorm.io/gorm/clause"
@@ -20,7 +21,7 @@ func NewProductInnerTableRepository(deps ProductInnerTableRepositoryDeps) *Produ
 	}
 }
 
-func (r *ProductInnerTableRepository) Create(productInnerTable *ProductInnerTable) (*ProductInnerTable, error) {
+func (r *ProductInnerTableRepository) Create(productInnerTable *domain.ProductTable) (*domain.ProductTable, error) {
 	result := r.DB.Create(productInnerTable)
 
 	if result.Error != nil {
@@ -30,9 +31,9 @@ func (r *ProductInnerTableRepository) Create(productInnerTable *ProductInnerTabl
 	return productInnerTable, nil
 }
 
-func (r *ProductInnerTableRepository) List() ([]ProductInnerTable, error) {
+func (r *ProductInnerTableRepository) List() ([]domain.ProductTable, error) {
 
-	var productTables []ProductInnerTable
+	var productTables []domain.ProductTable
 	result := r.DB.
 		Find(&productTables)
 
@@ -43,7 +44,7 @@ func (r *ProductInnerTableRepository) List() ([]ProductInnerTable, error) {
 	return productTables, nil
 }
 
-func (r *ProductInnerTableRepository) Update(productTable *ProductInnerTable) (*ProductInnerTable, error) {
+func (r *ProductInnerTableRepository) Update(productTable *domain.ProductTable) (*domain.ProductTable, error) {
 	result := r.DB.Clauses(clause.Returning{}).Updates(productTable)
 
 	if result.Error != nil {

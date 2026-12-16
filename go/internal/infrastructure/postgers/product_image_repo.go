@@ -1,6 +1,7 @@
-package product_image
+package postgers
 
 import (
+	"parser/internal/domain"
 	"parser/pkg/db"
 
 	"gorm.io/gorm/clause"
@@ -20,10 +21,9 @@ func NewProductImageRepository(deps ProductImageRepositoryDeps) *ProductImageRep
 	}
 }
 
-func (r *ProductImageRepository) List() ([]ProductImage, error) {
-	var products = make([]ProductImage, 0)
+func (r *ProductImageRepository) List() ([]domain.ProductImage, error) {
+	var products = make([]domain.ProductImage, 0)
 	result := r.DB.
-		Where("url = ?", "https://www.yogelfiber.com/photo/yogelfiber/editor/20200915170320_43975.png").
 		Find(&products)
 
 	if result.Error != nil {
@@ -33,7 +33,7 @@ func (r *ProductImageRepository) List() ([]ProductImage, error) {
 	return products, nil
 }
 
-func (r *ProductImageRepository) Create(productImage *ProductImage) (*ProductImage, error) {
+func (r *ProductImageRepository) Create(productImage *domain.ProductImage) (*domain.ProductImage, error) {
 	result := r.DB.Create(productImage)
 
 	if result.Error != nil {
@@ -43,7 +43,7 @@ func (r *ProductImageRepository) Create(productImage *ProductImage) (*ProductIma
 	return productImage, nil
 }
 
-func (r *ProductImageRepository) Update(productImage *ProductImage) (*ProductImage, error) {
+func (r *ProductImageRepository) Update(productImage *domain.ProductImage) (*domain.ProductImage, error) {
 	result := r.DB.Clauses(clause.Returning{}).Updates(productImage)
 
 	if result.Error != nil {
